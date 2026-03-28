@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 
+function getSafeNextPath(rawNext: string | null, fallback: string) {
+  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+    return fallback;
+  }
+
+  return rawNext;
+}
+
 /**
  * Handles the OAuth / magic-link / email-confirmation redirect from Supabase.
  * Supabase appends `?code=...` to the callback URL; we exchange it for a
@@ -11,7 +19,7 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   // Allow Supabase to pass a custom post-auth destination.
-  const next = searchParams.get("next") ?? "/dashboard";
+  const next = getSafeNextPath(searchParams.get("next"), "/dashboard");
 
   if (code) {
     const supabase = await createClient();

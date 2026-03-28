@@ -2,6 +2,24 @@ type RequireEnvOptions = {
   deprecatedName?: string;
 };
 
+function normalizeSiteUrl(value: string, name: string): string {
+  let parsedUrl: URL;
+
+  try {
+    parsedUrl = new URL(value);
+  } catch {
+    throw new Error(`Environment variable ${name} must be a valid absolute URL.`);
+  }
+
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error(
+      `Environment variable ${name} must use http or https.`,
+    );
+  }
+
+  return parsedUrl.origin;
+}
+
 function requireEnv(
   name: string,
   value: string | undefined,
@@ -45,4 +63,13 @@ export function getSupabaseSecretApiKey() {
       deprecatedName: "SUPABASE_SERVICE_ROLE_KEY",
     },
   );
+}
+
+export function getSiteUrl() {
+  const siteUrl = requireEnv(
+    "NEXT_PUBLIC_SITE_URL",
+    process.env.NEXT_PUBLIC_SITE_URL,
+  );
+
+  return normalizeSiteUrl(siteUrl, "NEXT_PUBLIC_SITE_URL");
 }

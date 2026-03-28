@@ -10,13 +10,13 @@
   font-display: swap;
 }
 
-/* @font-face {
+@font-face {
   font-family: "DM Sans";
   src: url("/fonts/DM_Sans,Monofett/DM_Sans/DMSans-Italic-VariableFont_opsz,wght.ttf") format("truetype");
   font-style: italic;
   font-weight: 100 1000;
   font-display: swap;
-} */
+}
 
 @font-face {
   font-family: "Amatic SC";
@@ -26,13 +26,13 @@
   font-display: swap;
 }
 
-/* @font-face {
+@font-face {
   font-family: "Amatic SC";
   src: url("/fonts/AmaticSC-Bold.ttf") format("truetype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-} */
+}
 
 @font-face {
   font-family: "Monofett";
@@ -42,13 +42,29 @@
   font-display: swap;
 }
 
-/* @font-face {
-  font-family: "Mynerve";
-  src: url("/fonts/Mynerve/Mynerve-Regular.ttf") format("truetype");
+@font-face {
+  font-family: "Monoton";
+  src: url("/fonts/Monoton,Noto_Color_Emoji/Monoton/Monoton-Regular.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-} */
+}
+
+@font-face {
+  font-family: "Noto Color Emoji";
+  src: url("/fonts/Monoton,Noto_Color_Emoji/Noto_Color_Emoji/NotoColorEmoji-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@theme inline {
+  --font-dm-sans: "DM Sans", sans-serif;
+  --font-amatic: "Amatic SC", cursive;
+  --font-monofett: "Monofett", fantasy;
+  --font-monoton: "Monoton", fantasy;
+  --font-noto-emoji: "Noto Color Emoji", sans-serif;
+}
 
 
 /* ===============================

@@ -1,8 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { getSiteUrl } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState =
@@ -15,14 +15,6 @@ export type AuthFormState =
       message?: string;
     }
   | undefined;
-
-async function getAuthRedirectBaseUrl() {
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
-
-  return host ? `${protocol}://${host}` : process.env.NEXT_PUBLIC_SITE_URL;
-}
 
 // ---------------------------------------------------------------------------
 // Login
@@ -80,7 +72,7 @@ export async function signup(
     return { errors: fieldErrors };
   }
 
-  const baseUrl = await getAuthRedirectBaseUrl();
+  const baseUrl = getSiteUrl();
 
   if (!baseUrl) {
     return {
@@ -126,7 +118,7 @@ export async function loginWithMagicLink(
     return { errors: { email: "Please enter a valid email address." } };
   }
 
-  const baseUrl = await getAuthRedirectBaseUrl();
+  const baseUrl = getSiteUrl();
 
   if (!baseUrl) {
     return {
