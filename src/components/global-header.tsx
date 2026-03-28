@@ -22,7 +22,7 @@ export default async function GlobalHeader() {
           className="w-fit text-4xl leading-none sm:text-5xl lg:text-6xl"
           style={{ fontFamily: '"Monofett", "Amatic SC", "Mynerve", cursive' }}
         >
-          queertopia <span className="text-3xl sm:text-4xl lg:text-5xl">🌈</span>
+          kweer.city <span className="text-3xl sm:text-4xl lg:text-5xl">🌈</span>
         </Link>
 
         <nav
