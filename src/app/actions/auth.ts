@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { AUTH_ENABLED, AUTH_OFFLINE_MESSAGE } from "@/lib/auth/config";
 import { getSiteUrl } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,6 +24,10 @@ export async function login(
   _prevState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  if (!AUTH_ENABLED) {
+    return { error: AUTH_OFFLINE_MESSAGE };
+  }
+
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
 
@@ -56,6 +61,10 @@ export async function signup(
   _prevState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  if (!AUTH_ENABLED) {
+    return { error: AUTH_OFFLINE_MESSAGE };
+  }
+
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
 
@@ -112,6 +121,10 @@ export async function loginWithMagicLink(
   _prevState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  if (!AUTH_ENABLED) {
+    return { error: AUTH_OFFLINE_MESSAGE };
+  }
+
   const email = String(formData.get("email") ?? "").trim();
 
   if (!email || !email.includes("@")) {
@@ -151,5 +164,6 @@ export async function loginWithMagicLink(
 export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
+
+  redirect(AUTH_ENABLED ? "/login" : "/");
 }

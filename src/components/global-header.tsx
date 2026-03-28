@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { logout } from "@/app/actions/auth";
+import { AUTH_ENABLED } from "@/lib/auth/config";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function GlobalHeader() {
@@ -46,12 +47,20 @@ export default async function GlobalHeader() {
             </>
           ) : (
             <>
-              <Link href="/login" className={navLinkClass}>
-                Log in
-              </Link>
-              <Link href="/signup" className={navLinkClass}>
-                Sign up
-              </Link>
+              {AUTH_ENABLED ? (
+                <>
+                  <Link href="/login" className={navLinkClass}>
+                    Log in
+                  </Link>
+                  <Link href="/signup" className={navLinkClass}>
+                    Sign up
+                  </Link>
+                </>
+              ) : (
+                <span className="px-3 py-2 text-base font-medium text-(--color-text-secondary)">
+                  Member access offline
+                </span>
+              )}
             </>
           )}
         </nav>
