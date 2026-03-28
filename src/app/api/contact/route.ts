@@ -3,15 +3,33 @@ import { NextResponse } from "next/server";
 import { getSiteUrl } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const ALLOWED_INTENTS = new Set(["say-hi", "spill-the-tea"]);
-const MAX_BODY_BYTES = 16 * 1024;
+const ALLOWED_INTENTS = new Set(["say-hi", "ask-a-question", "spill-the-tea"]);
+const MAX_BODY_BYTES = 52 * 1024 * 1024;
 const MAX_NAME_LENGTH = 120;
 const MAX_EMAIL_LENGTH = 320;
 const MAX_MESSAGE_LENGTH = 5_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
+const MIN_FORM_FILL_TIME_MS = 1500;
+const MAX_FORM_AGE_MS = 2 * 60 * 60 * 1000;
+const CONTACT_ATTACHMENTS_BUCKET = "contact-attachments";
+const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.oasis.opendocument.text",
+  "application/rtf",
+]);
 
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+let bucketInitialized = false;
 
 function cleanupExpiredRateLimitEntries(now: number) {
   for (const [key, value] of rateLimitStore.entries()) {
@@ -59,109 +77,267 @@ function isAllowedOrigin(req: Request) {
   const origin = req.headers.get("origin");
 
   if (!origin) {
-    return true;
+    return false;
   }
 
-  return origin === getSiteUrl();
+  const siteUrl = getSiteUrl();
+
+  try {
+    return new URL(origin).origin === siteUrl;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedReferer(req: Request) {
+  const referer = req.headers.get("referer");
+
+  if (!referer) {
+    return false;
+  }
+
+  const siteUrl = getSiteUrl();
+
+  try {
+    return new URL(referer).origin === siteUrl;
+  } catch {
+    return false;
+  }
+}
+
+function hasValidSubmissionTiming(startedAt: number) {
+  const now = Date.now();
+
+  if (!Number.isFinite(startedAt)) {
+    return false;
+  }
+
+  if (startedAt > now) {
+    return false;
+  }
+
+  const elapsed = now - startedAt;
+  return elapsed >= MIN_FORM_FILL_TIME_MS && elapsed <= MAX_FORM_AGE_MS;
+}
+
+function jsonResponse(body: Record<string, unknown>, status: number) {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function cleanFileName(name: string) {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+}
+
+function isAllowedAttachmentType(type: string) {
+  if (!type) {
+    return false;
+  }
+
+  return (
+    type.startsWith("image/") ||
+    type.startsWith("audio/") ||
+    type.startsWith("video/") ||
+    ALLOWED_DOCUMENT_MIME_TYPES.has(type)
+  );
+}
+
+async function ensureAttachmentsBucket(
+  supabase: ReturnType<typeof createAdminClient>,
+) {
+  if (bucketInitialized) {
+    return;
+  }
+
+  const { data: buckets, error: listError } = await supabase.storage.listBuckets();
+
+  if (listError) {
+    throw listError;
+  }
+
+  const exists = buckets.some((bucket) => bucket.name === CONTACT_ATTACHMENTS_BUCKET);
+
+  if (!exists) {
+    const { error: createError } = await supabase.storage.createBucket(
+      CONTACT_ATTACHMENTS_BUCKET,
+      {
+        public: false,
+        fileSizeLimit: MAX_ATTACHMENT_BYTES,
+      },
+    );
+
+    if (createError) {
+      throw createError;
+    }
+  }
+
+  bucketInitialized = true;
 }
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get("content-type")?.startsWith("application/json") !== true) {
-      return NextResponse.json(
-        { error: "Content-Type must be application/json." },
-        { status: 415 }
+    if (req.headers.get("content-type")?.startsWith("multipart/form-data") !== true) {
+      return jsonResponse(
+        { error: "Content-Type must be multipart/form-data." },
+        415
       );
     }
 
-    if (!isAllowedOrigin(req)) {
-      return NextResponse.json(
-        { error: "Invalid request origin." },
-        { status: 403 }
+    if (!isAllowedOrigin(req) || !isAllowedReferer(req)) {
+      return jsonResponse(
+        { error: "Invalid request source." },
+        403
       );
     }
 
     if (isRateLimited(req)) {
       return NextResponse.json(
         { error: "Too many requests. Please try again later." },
-        { status: 429 }
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Retry-After": String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)),
+          },
+        }
       );
     }
 
     const contentLength = Number(req.headers.get("content-length") ?? 0);
     if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Request body is too large." },
-        { status: 413 }
+        413
       );
     }
 
-    const rawBody = await req.text();
-    if (rawBody.length > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request body is too large." },
-        { status: 413 }
+    const formData = await req.formData();
+
+    const intent = String(formData.get("intent") ?? "say-hi").trim();
+    const name = String(formData.get("name") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim().toLowerCase();
+    const message = String(formData.get("message") ?? "").trim();
+    const website = String(formData.get("website") ?? "").trim();
+    const startedAt = Number(formData.get("startedAt"));
+    const attachmentField = formData.get("attachment");
+    const attachment = attachmentField instanceof File && attachmentField.size > 0
+      ? attachmentField
+      : null;
+
+    if (website.length > 0) {
+      return jsonResponse(
+        { error: "Invalid request." },
+        400
       );
     }
 
-    const body = JSON.parse(rawBody) as {
-      intent?: string;
-      name?: string;
-      email?: string;
-      message?: string;
-    };
-
-    const intent = body.intent?.trim() ?? "say-hi";
-    const name = body.name?.trim();
-    const email = body.email?.trim().toLowerCase();
-    const message = body.message?.trim();
+    if (!hasValidSubmissionTiming(startedAt)) {
+      return jsonResponse(
+        { error: "Please complete the form and try again." },
+        400
+      );
+    }
 
     if (!ALLOWED_INTENTS.has(intent)) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Invalid intent." },
-        { status: 400 }
+        400
       );
     }
 
     if (!name || !email || !message) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Name, email, and message are required." },
-        { status: 400 }
+        400
       );
     }
 
     if (name.length > MAX_NAME_LENGTH) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Name is too long." },
-        { status: 400 }
+        400
       );
     }
 
     if (email.length > MAX_EMAIL_LENGTH) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Email is too long." },
-        { status: 400 }
+        400
       );
     }
 
     if (message.length > MAX_MESSAGE_LENGTH) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Message is too long." },
-        { status: 400 }
+        400
       );
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailPattern.test(email)) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Please provide a valid email address." },
-        { status: 400 }
+        400
       );
     }
 
     const supabase = createAdminClient();
     const userAgent = req.headers.get("user-agent");
     const ipAddress = getClientIp(req);
+    let attachmentBucket: string | null = null;
+    let attachmentStoragePath: string | null = null;
+    let attachmentName: string | null = null;
+    let attachmentMime: string | null = null;
+    let attachmentSizeBytes: number | null = null;
+
+    if (attachment) {
+      if (attachment.size > MAX_ATTACHMENT_BYTES) {
+        return jsonResponse(
+          { error: "Attachment is too large. Maximum size is 50MB." },
+          400
+        );
+      }
+
+      if (!isAllowedAttachmentType(attachment.type)) {
+        return jsonResponse(
+          { error: "Unsupported attachment type. Allowed: images, music/audio, video, documents." },
+          400
+        );
+      }
+
+      await ensureAttachmentsBucket(supabase);
+
+      const safeName = cleanFileName(attachment.name || "attachment");
+      const datePrefix = new Date().toISOString().slice(0, 10);
+      const uploadedAttachmentPath = `${datePrefix}/${crypto.randomUUID()}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(CONTACT_ATTACHMENTS_BUCKET)
+        .upload(uploadedAttachmentPath, attachment, {
+          contentType: attachment.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error("Failed to upload contact attachment", uploadError);
+        return jsonResponse(
+          { error: "Unable to upload attachment right now." },
+          500
+        );
+      }
+
+      attachmentBucket = CONTACT_ATTACHMENTS_BUCKET;
+      attachmentStoragePath = uploadedAttachmentPath;
+      attachmentName = safeName;
+      attachmentMime = attachment.type;
+      attachmentSizeBytes = attachment.size;
+    }
 
     const { error } = await supabase.from("contact_submissions").insert({
       intent,
@@ -170,22 +346,27 @@ export async function POST(req: Request) {
       message,
       ip_address: ipAddress,
       user_agent: userAgent,
+      attachment_bucket: attachmentBucket,
+      attachment_path: attachmentStoragePath,
+      attachment_name: attachmentName,
+      attachment_mime: attachmentMime,
+      attachment_size_bytes: attachmentSizeBytes,
     });
 
     if (error) {
       console.error("Failed to create contact submission", error);
-      return NextResponse.json(
+      return jsonResponse(
         { error: "Unable to save your message right now." },
-        { status: 500 }
+        500
       );
     }
 
-    return NextResponse.json({ ok: true });
+    return jsonResponse({ ok: true }, 200);
   } catch (error) {
     console.error("Invalid contact request", error);
-    return NextResponse.json(
+    return jsonResponse(
       { error: "Invalid request payload." },
-      { status: 400 }
+      400
     );
   }
 }
