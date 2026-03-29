@@ -2,6 +2,11 @@
 import { useState } from "react";
 
 const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+const RETRY_READY_OFFSET_MS = 2000;
+
+function getStartedAt() {
+    return Date.now() - RETRY_READY_OFFSET_MS;
+}
 
 export default function ContactForm() {
     const [form, setForm] = useState({
@@ -10,12 +15,13 @@ export default function ContactForm() {
         email: "",
         message: "",
         website: "",
-        startedAt: Date.now(),
+        startedAt: getStartedAt(),
     });
     const [attachment, setAttachment] = useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
     const [errorMessage, setErrorMessage] = useState("");
+    const [formVersion, setFormVersion] = useState(0);
 
     const handleChange = (
         e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -39,20 +45,19 @@ export default function ContactForm() {
         setAttachment(file);
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const formElement = e.currentTarget;
         setIsSubmitting(true);
         setStatus("idle");
         setErrorMessage("");
 
         try {
-            const payload = new FormData();
-            payload.set("intent", form.intent);
-            payload.set("name", form.name);
-            payload.set("email", form.email);
-            payload.set("message", form.message);
-            payload.set("website", form.website);
-            payload.set("startedAt", String(form.startedAt));
+            const payload = new FormData(formElement);
+
+            if (!payload.get("startedAt")) {
+                payload.set("startedAt", String(form.startedAt));
+            }
 
             if (attachment) {
                 payload.set("attachment", attachment);
@@ -64,26 +69,32 @@ export default function ContactForm() {
             });
 
             if (!res.ok) {
-                const data = (await res.json()) as { error?: string };
-                throw new Error(data.error ?? "Unable to send message.");
+                const data = (await res.json()) as { error?: string; detail?: string };
+                const combinedMessage = data.detail
+                    ? `${data.error ?? "Unable to send message."} (${data.detail})`
+                    : data.error ?? "Unable to send message.";
+                throw new Error(combinedMessage);
             }
 
             setStatus("success");
+            formElement.reset();
             setForm({
                 intent: "say-hi",
                 name: "",
                 email: "",
                 message: "",
                 website: "",
-                startedAt: Date.now(),
+                startedAt: getStartedAt(),
             });
             setAttachment(null);
+            setFormVersion((value) => value + 1);
         } catch (error) {
             setStatus("error");
             setErrorMessage(
                 error instanceof Error ? error.message : "Unexpected error occurred."
             );
         } finally {
+            setForm((prev) => ({ ...prev, startedAt: getStartedAt() }));
             setIsSubmitting(false);
         }
     };
@@ -91,7 +102,7 @@ export default function ContactForm() {
     return (
         <section className="contact-form-container flex flex-col h-full w-full">
             <div className="px-4 py-4 border-2 border-green-400 rounded-md flex flex-col flex-1 min-h-0">
-                <form onSubmit={handleSubmit} className="w-full flex flex-col flex-1 gap-5 text-3xl min-h-0">
+                <form key={formVersion} onSubmit={handleSubmit} className="w-full flex flex-col flex-1 gap-5 text-3xl min-h-0">
                     <div className="flex gap-9">
                         <label className="flex items-center gap-4">
                             <input
@@ -208,6 +219,7 @@ export default function ContactForm() {
                             aria-hidden="true"
                             style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}
                         >
+                            <input type="hidden" name="startedAt" value={String(form.startedAt)} readOnly />
                             <label htmlFor="website">Website</label>
                             <input
                                 id="website"

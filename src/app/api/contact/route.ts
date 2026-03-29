@@ -27,6 +27,7 @@ const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
   "application/vnd.oasis.opendocument.text",
   "application/rtf",
 ]);
+const IS_DEVELOPMENT = process.env.NODE_ENV !== "production";
 
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 let bucketInitialized = false;
@@ -73,36 +74,30 @@ function isRateLimited(req: Request) {
   return false;
 }
 
-function isAllowedOrigin(req: Request) {
-  const origin = req.headers.get("origin");
-
-  if (!origin) {
+function isSameOriginUrl(value: string | null, siteUrl: string) {
+  if (!value) {
     return false;
   }
 
-  const siteUrl = getSiteUrl();
-
   try {
-    return new URL(origin).origin === siteUrl;
+    return new URL(value).origin === siteUrl;
   } catch {
     return false;
   }
 }
 
-function isAllowedReferer(req: Request) {
+function getSourceValidation(req: Request) {
+  const siteUrl = getSiteUrl();
+  const origin = req.headers.get("origin");
   const referer = req.headers.get("referer");
 
-  if (!referer) {
-    return false;
-  }
-
-  const siteUrl = getSiteUrl();
-
-  try {
-    return new URL(referer).origin === siteUrl;
-  } catch {
-    return false;
-  }
+  return {
+    siteUrl,
+    origin,
+    referer,
+    originAllowed: isSameOriginUrl(origin, siteUrl),
+    refererAllowed: isSameOriginUrl(referer, siteUrl),
+  };
 }
 
 function hasValidSubmissionTiming(startedAt: number) {
@@ -130,8 +125,31 @@ function jsonResponse(body: Record<string, unknown>, status: number) {
   });
 }
 
+function internalErrorResponse(message: string, error: unknown, status = 500) {
+  if (!IS_DEVELOPMENT) {
+    return jsonResponse({ error: message }, status);
+  }
+
+  const detail = error instanceof Error ? error.message : String(error);
+  return jsonResponse({ error: message, detail }, status);
+}
+
 function cleanFileName(name: string) {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+}
+
+function isUploadedFile(value: FormDataEntryValue | null): value is File {
+  if (!value || typeof value === "string") {
+    return false;
+  }
+
+  return (
+    typeof value === "object" &&
+    "size" in value &&
+    typeof value.size === "number" &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
 }
 
 function isAllowedAttachmentType(type: string) {
@@ -188,9 +206,18 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!isAllowedOrigin(req) || !isAllowedReferer(req)) {
+    const sourceValidation = getSourceValidation(req);
+
+    if (!sourceValidation.originAllowed && !sourceValidation.refererAllowed) {
       return jsonResponse(
-        { error: "Invalid request source." },
+        IS_DEVELOPMENT
+          ? {
+              error: "Invalid request source.",
+              siteUrl: sourceValidation.siteUrl,
+              origin: sourceValidation.origin,
+              referer: sourceValidation.referer,
+            }
+          : { error: "Invalid request source." },
         403
       );
     }
@@ -226,7 +253,7 @@ export async function POST(req: Request) {
     const website = String(formData.get("website") ?? "").trim();
     const startedAt = Number(formData.get("startedAt"));
     const attachmentField = formData.get("attachment");
-    const attachment = attachmentField instanceof File && attachmentField.size > 0
+    const attachment = isUploadedFile(attachmentField) && attachmentField.size > 0
       ? attachmentField
       : null;
 
@@ -326,10 +353,7 @@ export async function POST(req: Request) {
 
       if (uploadError) {
         console.error("Failed to upload contact attachment", uploadError);
-        return jsonResponse(
-          { error: "Unable to upload attachment right now." },
-          500
-        );
+        return internalErrorResponse("Unable to upload attachment right now.", uploadError);
       }
 
       attachmentBucket = CONTACT_ATTACHMENTS_BUCKET;
@@ -355,18 +379,12 @@ export async function POST(req: Request) {
 
     if (error) {
       console.error("Failed to create contact submission", error);
-      return jsonResponse(
-        { error: "Unable to save your message right now." },
-        500
-      );
+      return internalErrorResponse("Unable to save your message right now.", error);
     }
 
     return jsonResponse({ ok: true }, 200);
   } catch (error) {
-    console.error("Invalid contact request", error);
-    return jsonResponse(
-      { error: "Invalid request payload." },
-      400
-    );
+    console.error("Unexpected contact request failure", error);
+    return internalErrorResponse("Unable to process your message right now.", error);
   }
 }
