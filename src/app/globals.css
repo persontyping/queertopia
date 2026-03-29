@@ -1,12 +1,13 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/forms";
+@plugin "daisyui";
 @layer reset, base, components, utilities;
 
 @font-face {
   font-family: "DM Sans";
   src: url("/fonts/DM_Sans,Monofett/DM_Sans/DMSans-VariableFont_opsz,wght.ttf") format("truetype");
   font-style: normal;
-  font-weight: 100 1000;
+  font-weight: 100;
   font-display: swap;
 }
 
@@ -66,25 +67,19 @@
   --font-noto-emoji: "Noto Color Emoji", sans-serif;
 }
 
-
-/* ===============================
-   THEME VARIABLES
-================================= */
-
 :root {
 
-  
   /* Background */
   --color-bg-dark: rgb(35, 34, 34);
   --color-bg-secondary: rgb(88, 75, 79);
   --color-bg-light: rgb(234, 231, 200);
 
   /* Accent */
-  --accent-yellow: rgb(242, 201, 76);
+  --accent-peach: rgb(255, 183, 153);
   --accent-teal: #5fb3a9;
   --accent-cyan: #56ccf2;
   --accent-mauve: #bf5af5;
-  --accent-pink: #ec97dd;
+  --accent-pink: rgb(236, 151, 221);
   
   --mid-purple: #5666f2;
 
@@ -109,18 +104,15 @@
 }
 
 
-html {
-
-}
-
-
 body {
-  margin: 0, auto;
-  overflow-x: hidden;
+  margin: 0 auto;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: var(--color-bg-dark);
   color: var(--color-text-light);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
 }
 
 main {
@@ -128,14 +120,9 @@ main {
   border: 1px solid var(--color-yellow-200);
   background: var(--color-bg-dark);
   color: var(--color-text-light);
-  font-family: 'DM Sans', sans-serif;
   padding: 20px;
 }
 
-
-form {
-  font-family: "Amatic SC", sans-serif;
-}
 
 .logo{
   color: var( --bright-pink);
@@ -148,91 +135,7 @@ form {
   padding-left: 0.5rem;
 }
 
-
-
 a {
   color: inherit;
   text-decoration: none;
 }
-
-.high-1 {
-  background: var(--accent-pink)/50;
-}
-
-/* Root container */
-.contact-form-container {
-  width: 100%;
-  height: 100%;
-
-  min-width: 350px;
-  min-height: 450px;
-
-  display: flex;
-  flex-direction: column;
-}
-
-/* Make inner wrapper stretch properly */
-.contact-form-container > div {
-  flex: 1 1 auto;
-  min-height: 0; /* critical for flex overflow */
-  display: flex;
-  flex-direction: column;
-}
-
-/* Form should fully fill available space */
-.contact-form-container form {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Ensure textarea grows instead of breaking layout */
-.contact-form-container textarea {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.contact-form-container {
-  container-type: size;
-  container-name: contact-form;
-  min-width: 300px;
-  min-height: 400px;
-  max-width: 600px;
-  max-height: 500px;
-  margin: 0 auto;
-}
-
-
-@container contact-form (max-height: 500px) {
-  .contact-label {
-    display: none;
-  }
-}
-
-.login-form-container {
-
-
-  min-width: 450px;
-  min-height: 450px;
-
-  display: flex;
-  flex-direction: row;
-}
-
-@container login-form (max-height: 300px) {
-  .login-label {
-    display: none;
-  }
-}
-
-.signup-form-container{
-  max-width: 100%;
-  max-height: 100%;
-  min-width: 450px;
-  min-height: 380px;
-
-  display: flex;
-  flex-direction: row;
-}
-

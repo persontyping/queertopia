@@ -1,5 +1,6 @@
+
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const RETRY_READY_OFFSET_MS = 2000;
@@ -17,6 +18,7 @@ export default function ContactForm() {
         website: "",
         startedAt: getStartedAt(),
     });
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const [attachment, setAttachment] = useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
@@ -100,164 +102,222 @@ export default function ContactForm() {
     };
 
     return (
-        <section className="contact-form-container flex flex-col h-full w-full">
-            <div className="px-4 py-4 border-2 border-green-400 rounded-md flex flex-col flex-1 min-h-0">
-                <form key={formVersion} onSubmit={handleSubmit} className="w-full flex flex-col flex-1 gap-5 text-3xl min-h-0">
-                    <div className="flex gap-9">
-                        <label className="flex items-center gap-4">
-                            <input
-                                type="radio"
-                                name="intent"
-                                value="say-hi"
-                                checked={form.intent === "say-hi"}
-                                onChange={handleChange}
-                                className="w-7 h-7 accent-[#b9ff66]"
-                            />
-                            <span className="justify-start text-3xl font-normal">
-                                Say Hi
-                            </span>
-                        </label>
-                        <label className="flex items-center gap-4">
-                            <input
-                                type="radio"
-                                name="intent"
-                                value="ask-a-question"
-                                checked={form.intent === "ask-a-question"}
-                                onChange={handleChange}
-                                className="w-7 h-7 accent-[#b9ff66]"
-                            />
-                            <span className="justify-start text-3xl font-normal">
-                                Ask a Question
-                            </span>
-                        </label>
 
-                        <label className="flex items-center gap-4">
-                            <input
-                                type="radio"
-                                name="intent"
-                                value="spill-the-tea"
-                                checked={form.intent === "spill-the-tea"}
-                                onChange={handleChange}
-                                className="w-7 h-7 accent-[#b9ff66]"
-                            />
-                            <span className="justify-start text-3xl font-normal">
-                                Spill the tea..
-                            </span>
-                        </label>
-                    </div>
+        <form key={formVersion} onSubmit={handleSubmit} className="mx-auto max-w-md space-y-4 rounded-lg border border-gray-300 bg-gray-100 p-6">
+            <fieldset className="space-y-3">
+                <legend className="sr-only">Hi</legend>
 
-                    <div className="w-full flex flex-col flex-1 min-h-0 gap-6">
+                <div>
+                    <label
 
-                        <div className="w-full shrink-0">
-                            <label className="contact-label text-3xl font-normal leading-7">
-                                Name*
-                            </label>
-                            <input
-                                placeholder="Name"
-                                type="text"
-                                name="name"
-                                value={form.name}
-                                onChange={handleChange}
-                                required
-                                maxLength={120}
-                                style={{ fontFamily: '"DM Sans", sans-serif' }} className="block w-full text-1xl rounded-md border bg-white/90 px-3 py-2 text-(--color-text-dark) shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-300/60"
-                            />
-                        </div>
-
-                        <div className="w-full shrink-0">
-                            <label className="contact-label dark:text-white text-3xl font-normal leading-7">
-                                Email*
-                            </label>
-                            <input
-                                placeholder="Email"
-                                type="email"
-                                name="email"
-                                value={form.email}
-                                onChange={handleChange}
-                                required
-                                maxLength={320}
-                                style={{ fontFamily: '"DM Sans", sans-serif' }} className="block w-full text-1xl rounded-md border bg-white/90 px-3 py-2 text-(--color-text-dark) shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-300/60"
-                            />
-                        </div>
-
-                        <div className="w-full flex flex-col flex-1 min-h-0">
-                            <label className="contact-label dark:text-white text-3xl font-normal leading-7">
-                                Message*
-                            </label>
-
-                            <textarea
-                                name="message"
-                                value={form.message}
-                                onChange={handleChange}
-                                required
-                                minLength={10}
-                                maxLength={5000}
-                                style={{ fontFamily: '"DM Sans", sans-serif' }} className="block w-full text-1xl rounded-md border bg-white/90 px-3 py-2 text-(--color-text-dark) shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-300/60"
-                                placeholder="Message"
-                                cols={40}
-                                rows={10}
-                            />
-                        </div>
-
-                        <div className="w-full shrink-0">
-                            <label className="contact-label dark:text-white text-3xl font-normal leading-7">
-                                Upload (optional)
-                            </label>
-                            <input
-                                type="file"
-                                name="attachment"
-                                onChange={handleFileChange}
-                                accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.rtf"
-                                className="block w-full text-lg rounded-md border bg-white/90 px-3 py-2 text-(--color-text-dark) shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-300/60"
-                            />
-                            <p className="mt-2 text-sm text-(--color-text-secondary)" style={{ fontFamily: '"DM Sans", sans-serif' }}>
-                                Max 50MB. Accepted: images, music/audio, video, and documents.
-                            </p>
-                        </div>
-
-                        <div
-                            aria-hidden="true"
-                            style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}
-                        >
-                            <input type="hidden" name="startedAt" value={String(form.startedAt)} readOnly />
-                            <label htmlFor="website">Website</label>
-                            <input
-                                id="website"
-                                name="website"
-                                type="text"
-                                value={form.website}
-                                onChange={handleChange}
-                                autoComplete="off"
-                                tabIndex={-1}
-                            />
-                        </div>
-
-                    </div>
-
-                    {status === "success" ? (
-                        <p className="rounded-md bg-green-50 px-3 py-2 text-3xl text-green-800">
-                            Message sent. We will get back to you soon.
-                        </p>
-                    ) : null}
-
-                    {status === "error" ? (
-                        <p className="rounded-md bg-red-50 px-3 py-2 text-3xl text-red-700">
-                            {errorMessage}
-                        </p>
-                    ) : null}
-
-                    <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="px-9 py-5 text-3xl rounded-2xl text-white border-2 border-pink-600 font-normal leading-7 disabled:cursor-not-allowed disabled:opacity-60"
+                        htmlFor="Say hi"
+                        className="flex items-center justify-between gap-4 rounded border border-gray-300 bg-white p-3 text-sm font-medium shadow-sm transition-colors hover:bg-gray-50 has-checked:border-blue-600 has-checked:ring-1 has-checked:ring-blue-600"
                     >
-                        {isSubmitting ? "Sending..." : "Send Message"}
-                    </button>
 
-                </form>
+                        <p className="text-gray-900">Say hi</p>
+
+                        <input
+                            type="radio"
+                            name="intent"
+                            value="say-hi"
+                            id="say-hi"
+                            className="sr-only"
+                            checked={form.intent === "say-hi"}
+                            onChange={handleChange}
+                        />
+                    </label>
+                </div>
+
+                <div>
+                    <label
+                        htmlFor="AskAQuestion"
+                        className="flex items-center justify-between gap-4 rounded border border-gray-300 bg-white p-3 text-sm font-medium shadow-sm transition-colors hover:bg-gray-50 has-checked:border-blue-600 has-checked:ring-1 has-checked:ring-blue-600"
+                    >
+                        <p className="text-gray-700">Question</p>
+
+                        <input
+                            type="radio"
+                            name="intent"
+                            value="ask-a-question"
+                            id="ask-a-question"
+                            className="sr-only"
+                            checked={form.intent === "ask-a-question"}
+                            onChange={handleChange}
+                        />
+                    </label>
+                </div>
+                <div>
+                    <label
+                        htmlFor="AskAQuestion"
+                        className="flex items-center justify-between gap-4 rounded border border-gray-300 bg-white p-3 text-sm font-medium shadow-sm transition-colors hover:bg-gray-50 has-checked:border-blue-600 has-checked:ring-1 has-checked:ring-blue-600"
+                    >
+                        <p className="text-gray-700">Got the tea</p>
+
+
+                        <input
+                            type="radio"
+                            name="intent"
+                            value="spill-the-tea"
+                            id="spill-the-tea"
+                            className="sr-only"
+                            checked={form.intent === "spill-the-tea"}
+                            onChange={handleChange}
+                        />
+                    </label>
+                </div>
+
+            </fieldset>
+            <div>
+                <label
+                    className="block text-sm font-medium text-gray-900"
+                    htmlFor="name"
+                >
+                    Name
+                </label>
+
+                <input
+                    className="mt-1 w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:outline-none"
+                    id="name"
+                    type="text"
+                    placeholder="Your name"
+                    name="name"
+                    value={form.name}
+                    onChange={handleChange}
+                    required
+                    maxLength={120}
+                />
             </div>
-        </section>
 
+            <div>
+                <label
+                    className="block text-sm font-medium text-gray-900"
+                    htmlFor="email"
+                >
+                    Email
+                </label>
+
+                <input
+                    className="mt-1 w-full rounded-lg border-gray-300 focus:border-indigo-500 focus:outline-none"
+                    id="email"
+                    type="email"
+                    placeholder="Your email"
+                    name="email"
+                    value={form.email}
+                    onChange={handleChange}
+                    required
+                    maxLength={320}
+                />
+            </div>
+
+            <div>
+                <label
+                    className="block text-sm font-medium text-gray-900"
+                    htmlFor="message"
+                >
+                    Message
+                </label>
+
+                <textarea
+                    className="mt-1 w-full resize-none rounded-lg border-gray-300 focus:border-indigo-500 focus:outline-none"
+                    id="message"
+                    placeholder="Your message"
+                    name="message"
+                    value={form.message}
+                    onChange={handleChange}
+                    required
+                    minLength={10}
+                    maxLength={5000}
+                    rows={8}
+                />
+            </div>
+            <label
+                htmlFor="upload (optional)"
+                className="block rounded border border-gray-300 p-4 text-gray-900 shadow-sm sm:p-6"
+            >
+                <div className="flex items-center justify-center gap-4">
+                    <span className="font-medium">Upload your file(s)</span>
+
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-6"
+                    >
+                        <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M7.5 7.5h-.75A2.25 2.25 0 0 0 4.5 9.75v7.5a2.25 2.25 0 0 0 2.25 2.25h7.5a2.25 2.25 0 0 0 2.25-2.25v-7.5a2.25 2.25 0 0 0-2.25-2.25h-.75m0-3-3-3m0 0-3 3m3-3v11.25m6-2.25h.75a2.25 2.25 0 0 1 2.25 2.25v7.5a2.25 2.25 0 0 1-2.25 2.25h-7.5a2.25 2.25 0 0 1-2.25-2.25v-.75"
+                        />
+                    </svg>
+                </div>
+
+                <input
+                    multiple
+                    type="upload"
+                    id="upload"
+                    className="sr-only"
+                    ref={fileInputRef}
+                    name="attachment"
+                    onChange={handleFileChange}
+                    accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.rtf"
+                    hidden
+                />
+            </label>
+
+            <button className="btn"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+            >
+                {attachment ? "Change file" : "Choose file"}
+            </button>
+            {attachment && (
+                <p>
+                    {attachment.name}
+                </p>
+            )}
+            <p>
+                Max 50MB. Accepted: images, music/audio, video, and documents.
+            </p>
+
+
+            <div hidden aria-hidden="true">
+                <input type="hidden" name="startedAt" value={String(form.startedAt)} readOnly />
+                <label htmlFor="website">Website</label>
+                <input
+                    id="website"
+                    name="website"
+                    type="text"
+                    value={form.website}
+                    onChange={handleChange}
+                    autoComplete="off"
+                    tabIndex={-1}
+                />
+            </div>
+
+
+
+            {status === "success" ? (
+                <p>
+                    Message sent. We will get back to you soon.
+                </p>
+            ) : null}
+
+            {status === "error" ? (
+                <p>
+                    {errorMessage}
+                </p>
+            ) : null}
+
+            <button
+                type="submit"
+                disabled={isSubmitting}
+            >
+                {isSubmitting ? "Sending..." : "Send Message"}
+            </button>
+
+        </form>
 
     );
 }
